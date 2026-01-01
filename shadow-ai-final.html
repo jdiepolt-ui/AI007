@@ -1,0 +1,2203 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SHADOW AI: Únik z Korporátu</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@400;700&family=Nunito:wght@400;600;700;800&family=VT323&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root {
+            --matrix-green: #00ff41;
+            --matrix-dark: #003b00;
+            --pink: #ff6b9d;
+            --purple: #c44cff;
+            --blue: #4fc3f7;
+            --yellow: #ffe066;
+            --green: #7bed9f;
+            --red: #ff6b6b;
+            --orange: #ffa502;
+            --dark: #0d0d0d;
+            --darker: #050505;
+            --card-bg: rgba(20, 20, 30, 0.95);
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: var(--darker);
+            color: white;
+            touch-action: manipulation;
+        }
+
+        /* ========== MATRIX BACKGROUND ========== */
+        #matrixCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.4;
+        }
+
+        /* AI Face overlay */
+        .ai-face {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80vmin;
+            height: 80vmin;
+            z-index: 1;
+            opacity: 0.08;
+            pointer-events: none;
+        }
+
+        .ai-face svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 30px var(--matrix-green));
+        }
+
+        .glitch {
+            animation: glitch 2s infinite;
+        }
+
+        @keyframes glitch {
+            0%, 90%, 100% { transform: translate(-50%, -50%) skew(0deg); filter: hue-rotate(0deg); }
+            92% { transform: translate(-52%, -50%) skew(2deg); filter: hue-rotate(90deg); }
+            94% { transform: translate(-48%, -51%) skew(-2deg); filter: hue-rotate(-90deg); }
+            96% { transform: translate(-50%, -49%) skew(1deg); }
+        }
+
+        /* ========== INTRO SCREEN ========== */
+        #introScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--darker);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.5s;
+        }
+
+        #introScreen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .intro-text {
+            font-family: 'VT323', monospace;
+            font-size: clamp(1rem, 3vw, 1.5rem);
+            color: var(--matrix-green);
+            text-align: center;
+            max-width: 600px;
+            padding: 2rem;
+            opacity: 0;
+            animation: typeIn 0.5s forwards;
+        }
+
+        .intro-text.line1 { animation-delay: 0.5s; }
+        .intro-text.line2 { animation-delay: 1.5s; }
+        .intro-text.line3 { animation-delay: 2.5s; }
+        .intro-text.line4 { animation-delay: 3.5s; }
+
+        @keyframes typeIn {
+            to { opacity: 1; }
+        }
+
+        .intro-logo {
+            opacity: 0;
+            animation: logoReveal 1s forwards;
+            animation-delay: 4.5s;
+            text-align: center;
+        }
+
+        @keyframes logoReveal {
+            0% { opacity: 0; transform: scale(0.5); filter: blur(20px); }
+            50% { filter: blur(0); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .intro-logo h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: clamp(2rem, 8vw, 4rem);
+            color: var(--matrix-green);
+            text-shadow: 0 0 20px var(--matrix-green), 0 0 40px var(--matrix-green);
+            letter-spacing: 0.1em;
+        }
+
+        .intro-logo p {
+            font-family: 'Comic Neue', cursive;
+            color: var(--pink);
+            font-size: 1.2rem;
+            margin-top: 0.5rem;
+        }
+
+        .skip-btn {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            font-family: 'VT323', monospace;
+            font-size: 1.2rem;
+            color: var(--matrix-green);
+            background: transparent;
+            border: 1px solid var(--matrix-green);
+            padding: 0.5rem 1.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 1001;
+        }
+
+        .skip-btn:hover {
+            background: var(--matrix-green);
+            color: black;
+        }
+
+        /* ========== MAIN LAYOUT ========== */
+        .game-container {
+            display: none;
+            position: relative;
+            z-index: 10;
+            height: 100vh;
+            width: 100%;
+        }
+
+        .game-container.active {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+        }
+
+        @media (max-width: 900px) {
+            .game-container.active {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* ========== LEFT PANEL - PATH ========== */
+        .path-panel {
+            background: linear-gradient(180deg, rgba(0,20,0,0.95) 0%, rgba(10,10,20,0.95) 100%);
+            border-right: 2px solid var(--matrix-green);
+            padding: 1rem;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        @media (max-width: 900px) {
+            .path-panel {
+                position: fixed;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                width: 80px;
+                z-index: 50;
+                border-right: 2px solid var(--matrix-green);
+                padding: 0.5rem;
+            }
+        }
+
+        .path-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.8rem;
+            color: var(--matrix-green);
+            text-align: center;
+            margin-bottom: 1rem;
+            letter-spacing: 0.1em;
+        }
+
+        @media (max-width: 900px) {
+            .path-title { display: none; }
+        }
+
+        .path-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .path-node {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: 3px solid rgba(0, 255, 65, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            background: rgba(0, 255, 65, 0.05);
+            transition: all 0.3s ease;
+            position: relative;
+            cursor: default;
+        }
+
+        @media (max-width: 900px) {
+            .path-node {
+                width: 45px;
+                height: 45px;
+                font-size: 1.2rem;
+            }
+        }
+
+        .path-node.start {
+            background: linear-gradient(135deg, var(--green), var(--blue));
+            border-color: white;
+            box-shadow: 0 0 20px rgba(123, 237, 159, 0.5);
+        }
+
+        .path-node.finish {
+            background: linear-gradient(135deg, var(--yellow), var(--orange));
+            border-color: white;
+            box-shadow: 0 0 20px rgba(255, 224, 102, 0.5);
+        }
+
+        .path-node.current {
+            border-color: var(--pink);
+            box-shadow: 0 0 25px var(--pink);
+            animation: currentPulse 1.5s infinite;
+            transform: scale(1.1);
+        }
+
+        @keyframes currentPulse {
+            0%, 100% { box-shadow: 0 0 20px var(--pink); }
+            50% { box-shadow: 0 0 35px var(--pink), 0 0 50px var(--purple); }
+        }
+
+        .path-node.completed {
+            background: rgba(0, 255, 65, 0.2);
+            border-color: var(--matrix-green);
+        }
+
+        .path-node.completed::after {
+            content: '✓';
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: var(--green);
+            color: var(--dark);
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            font-size: 0.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .path-connector {
+            width: 3px;
+            height: 20px;
+            background: linear-gradient(180deg, var(--matrix-green), transparent);
+            opacity: 0.5;
+        }
+
+        .path-label {
+            font-size: 0.7rem;
+            color: var(--matrix-green);
+            text-align: center;
+            margin-top: 0.25rem;
+            opacity: 0.7;
+        }
+
+        @media (max-width: 900px) {
+            .path-label { display: none; }
+        }
+
+        /* Player token on path */
+        .player-on-path {
+            position: absolute;
+            font-size: 1.8rem;
+            filter: drop-shadow(0 0 10px var(--pink));
+            animation: playerBounce 0.6s infinite;
+            z-index: 10;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes playerBounce {
+            0%, 100% { transform: translateY(0) translateX(-50%); }
+            50% { transform: translateY(-8px) translateX(-50%); }
+        }
+
+        /* ========== MAIN PANEL ========== */
+        .main-panel {
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        @media (max-width: 900px) {
+            .main-panel {
+                margin-left: 80px;
+                padding: 1rem;
+            }
+        }
+
+        /* Score HUD */
+        .score-hud {
+            display: flex;
+            justify-content: center;
+            gap: 1.5rem;
+            padding: 1rem;
+            background: var(--glass);
+            border-radius: 15px;
+            border: 1px solid rgba(0, 255, 65, 0.2);
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .score-item {
+            text-align: center;
+        }
+
+        .score-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .score-label {
+            font-size: 0.7rem;
+            color: var(--matrix-green);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        /* ========== SCREENS ========== */
+        .screen {
+            display: none;
+            animation: screenIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .screen.active {
+            display: block;
+        }
+
+        @keyframes screenIn {
+            from { opacity: 0; transform: translateY(30px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* ========== CARDS ========== */
+        .card {
+            background: var(--card-bg);
+            border: 2px solid rgba(0, 255, 65, 0.3);
+            border-radius: 20px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--matrix-green), var(--blue), var(--purple));
+        }
+
+        .card-title {
+            font-family: 'Bangers', cursive;
+            font-size: 1.8rem;
+            color: var(--matrix-green);
+            margin-bottom: 1rem;
+            text-shadow: 2px 2px 0 var(--dark);
+        }
+
+        /* ========== BUTTONS ========== */
+        .btn {
+            font-family: 'Nunito', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            padding: 1rem 2rem;
+            border: 3px solid;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            min-height: 60px;
+            touch-action: manipulation;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--matrix-green), var(--blue));
+            border-color: var(--matrix-green);
+            color: var(--dark);
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.3);
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.5);
+            transform: translateY(-2px);
+        }
+
+        .btn-pink {
+            background: linear-gradient(135deg, var(--pink), var(--purple));
+            border-color: var(--pink);
+            color: white;
+        }
+
+        /* ========== CHARACTER SELECT ========== */
+        .character-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        .character-card {
+            background: var(--glass);
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 1.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-height: 180px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .character-card:hover {
+            border-color: var(--pink);
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(255, 107, 157, 0.2);
+        }
+
+        .character-card.selected {
+            border-color: var(--matrix-green);
+            background: rgba(0, 255, 65, 0.1);
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.3);
+        }
+
+        .character-avatar {
+            font-size: 4rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .character-name {
+            font-family: 'Comic Neue', cursive;
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .character-bonus {
+            font-size: 0.8rem;
+            color: var(--matrix-green);
+            background: rgba(0, 255, 65, 0.1);
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+        }
+
+        /* ========== QUESTION POPUP ========== */
+        .question-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+            backdrop-filter: blur(5px);
+        }
+
+        .question-overlay.active {
+            display: flex;
+            animation: overlayIn 0.3s;
+        }
+
+        @keyframes overlayIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .question-card {
+            background: linear-gradient(135deg, rgba(20, 20, 35, 0.98), rgba(30, 20, 50, 0.98));
+            border: 3px solid var(--purple);
+            border-radius: 25px;
+            padding: 2rem;
+            max-width: 600px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+            box-shadow: 0 0 50px rgba(196, 76, 255, 0.3);
+            animation: questionPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes questionPop {
+            from { transform: scale(0.8) translateY(50px); opacity: 0; }
+            to { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        .question-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .question-type {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.8rem;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            background: linear-gradient(135deg, var(--pink), var(--purple));
+            color: white;
+            letter-spacing: 0.1em;
+        }
+
+        .question-timer {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            color: var(--matrix-green);
+            min-width: 70px;
+            text-align: center;
+        }
+
+        .question-timer.warning {
+            color: var(--yellow);
+            animation: timerPulse 0.5s infinite;
+        }
+
+        .question-timer.critical {
+            color: var(--red);
+            animation: timerShake 0.2s infinite;
+        }
+
+        @keyframes timerPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        @keyframes timerShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .timer-bar {
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            margin-bottom: 1.5rem;
+            overflow: hidden;
+        }
+
+        .timer-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--red), var(--yellow), var(--green));
+            border-radius: 4px;
+            transition: width 0.1s linear;
+        }
+
+        .question-text {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            line-height: 1.5;
+        }
+
+        .question-scenario {
+            background: rgba(0, 255, 65, 0.1);
+            border-left: 4px solid var(--matrix-green);
+            padding: 1rem 1.5rem;
+            margin-bottom: 1.5rem;
+            border-radius: 0 15px 15px 0;
+            font-style: italic;
+        }
+
+        /* ========== CHOICE BUTTONS ========== */
+        .choices {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .choice-btn {
+            width: 100%;
+            text-align: left;
+            padding: 1.25rem 1.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            min-height: 70px;
+            display: flex;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .choice-btn::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 5px;
+        }
+
+        .choice-btn.safe::before { background: var(--green); }
+        .choice-btn.medium::before { background: var(--yellow); }
+        .choice-btn.risky::before { background: var(--red); }
+
+        .choice-btn:hover {
+            transform: translateX(10px);
+            border-color: var(--purple);
+            background: rgba(196, 76, 255, 0.1);
+        }
+
+        .choice-btn:active {
+            transform: translateX(10px) scale(0.98);
+        }
+
+        /* ========== QUICK TAP GAME ========== */
+        .quicktap-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        @media (max-width: 500px) {
+            .quicktap-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .tap-target {
+            aspect-ratio: 1;
+            border-radius: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            font-size: 2.5rem;
+            min-height: 100px;
+        }
+
+        .tap-target:hover {
+            transform: scale(1.05);
+            border-color: var(--purple);
+        }
+
+        .tap-target:active {
+            transform: scale(0.95);
+        }
+
+        .tap-target.correct {
+            background: var(--green);
+            border-color: var(--green);
+            animation: correctPop 0.3s;
+        }
+
+        .tap-target.wrong {
+            background: var(--red);
+            border-color: var(--red);
+            animation: wrongShake 0.3s;
+        }
+
+        @keyframes correctPop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes wrongShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .tap-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-top: 0.5rem;
+            text-align: center;
+            padding: 0 0.5rem;
+        }
+
+        /* ========== DRAG SORT GAME ========== */
+        .drag-container {
+            margin: 1.5rem 0;
+        }
+
+        .drag-item {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 1rem 1.5rem;
+            margin: 0.5rem 0;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            cursor: grab;
+            transition: all 0.2s;
+            touch-action: none;
+            min-height: 60px;
+        }
+
+        .drag-item:active {
+            cursor: grabbing;
+        }
+
+        .drag-item.dragging {
+            opacity: 0.5;
+            transform: scale(1.02);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .drag-item.over {
+            border-color: var(--purple);
+            background: rgba(196, 76, 255, 0.1);
+        }
+
+        .drag-number {
+            width: 35px;
+            height: 35px;
+            background: var(--purple);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .drag-text {
+            flex: 1;
+        }
+
+        .drag-handle {
+            color: var(--matrix-green);
+            font-size: 1.5rem;
+        }
+
+        /* ========== RESULTS ========== */
+        .results-container {
+            text-align: center;
+        }
+
+        .outcome-card {
+            background: linear-gradient(135deg, var(--dark), rgba(50, 30, 80, 0.9));
+            border: 4px solid var(--purple);
+            border-radius: 30px;
+            padding: 2rem;
+            margin: 1.5rem 0;
+            box-shadow: 0 0 50px rgba(196, 76, 255, 0.2);
+        }
+
+        .outcome-icon {
+            font-size: 5rem;
+            margin-bottom: 1rem;
+            display: block;
+        }
+
+        .outcome-title {
+            font-family: 'Bangers', cursive;
+            font-size: 2rem;
+            color: var(--yellow);
+            margin-bottom: 0.5rem;
+        }
+
+        .outcome-desc {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        .final-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        @media (max-width: 500px) {
+            .final-stats {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .final-stat {
+            background: var(--glass);
+            border-radius: 15px;
+            padding: 1rem;
+        }
+
+        .final-stat-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .final-stat-label {
+            font-size: 0.8rem;
+            color: var(--matrix-green);
+            text-transform: uppercase;
+        }
+
+        /* ========== PDF FORM ========== */
+        .pdf-form {
+            background: var(--glass);
+            border-radius: 20px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+            text-align: left;
+        }
+
+        .form-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            color: var(--matrix-green);
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+
+        .form-row {
+            margin-bottom: 1rem;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 0.5rem;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.3);
+            color: white;
+            font-family: 'Nunito', sans-serif;
+            font-size: 1rem;
+            transition: border-color 0.2s;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--matrix-green);
+        }
+
+        .form-input::placeholder {
+            color: rgba(255, 255, 255, 0.3);
+        }
+
+        .form-hint {
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.4);
+            margin-top: 0.25rem;
+        }
+
+        /* ========== SHARE BUTTONS ========== */
+        .share-section {
+            margin-top: 2rem;
+        }
+
+        .share-buttons {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .share-buttons .btn {
+            min-width: 200px;
+        }
+
+        /* ========== REFERENCES ========== */
+        .references {
+            margin-top: 2rem;
+            padding: 1.5rem;
+            background: var(--glass);
+            border-radius: 20px;
+        }
+
+        .references h3 {
+            color: var(--matrix-green);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+        }
+
+        .ref-link {
+            display: block;
+            color: var(--blue);
+            text-decoration: none;
+            padding: 0.5rem 0;
+            font-size: 0.9rem;
+            transition: color 0.2s;
+        }
+
+        .ref-link:hover {
+            color: var(--pink);
+        }
+
+        /* ========== PARTICLES ========== */
+        .particle-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 200;
+            overflow: hidden;
+        }
+
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .confetti {
+            width: 10px;
+            height: 10px;
+            animation: confettiFall 3s forwards;
+        }
+
+        @keyframes confettiFall {
+            0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+
+        /* ========== SCREEN SHAKE ========== */
+        .shake {
+            animation: screenShake 0.3s;
+        }
+
+        @keyframes screenShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px); }
+            40% { transform: translateX(10px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+
+        /* ========== SOUND TOGGLE ========== */
+        .sound-btn {
+            position: fixed;
+            bottom: 1rem;
+            right: 1rem;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: var(--dark);
+            border: 2px solid var(--matrix-green);
+            color: var(--matrix-green);
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .sound-btn:hover {
+            transform: scale(1.1);
+        }
+
+        .sound-btn.muted {
+            opacity: 0.5;
+            border-color: var(--red);
+            color: var(--red);
+        }
+    </style>
+</head>
+<body>
+    <!-- Matrix Background -->
+    <canvas id="matrixCanvas"></canvas>
+
+    <!-- AI Face -->
+    <div class="ai-face glitch">
+        <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Circuit face -->
+            <circle cx="100" cy="100" r="90" stroke="#00ff41" stroke-width="1" fill="none" opacity="0.5"/>
+            <circle cx="100" cy="100" r="70" stroke="#00ff41" stroke-width="0.5" fill="none" opacity="0.3"/>
+            <!-- Eyes -->
+            <rect x="55" y="70" width="30" height="20" rx="3" stroke="#00ff41" stroke-width="2" fill="none"/>
+            <rect x="115" y="70" width="30" height="20" rx="3" stroke="#00ff41" stroke-width="2" fill="none"/>
+            <circle cx="70" cy="80" r="5" fill="#00ff41"/>
+            <circle cx="130" cy="80" r="5" fill="#00ff41"/>
+            <!-- Nose -->
+            <line x1="100" y1="90" x2="100" y2="115" stroke="#00ff41" stroke-width="1" opacity="0.5"/>
+            <!-- Mouth -->
+            <path d="M70 130 Q100 145 130 130" stroke="#00ff41" stroke-width="2" fill="none"/>
+            <!-- Circuit lines -->
+            <line x1="30" y1="50" x2="50" y2="70" stroke="#00ff41" stroke-width="0.5" opacity="0.3"/>
+            <line x1="170" y1="50" x2="150" y2="70" stroke="#00ff41" stroke-width="0.5" opacity="0.3"/>
+            <line x1="30" y1="150" x2="60" y2="130" stroke="#00ff41" stroke-width="0.5" opacity="0.3"/>
+            <line x1="170" y1="150" x2="140" y2="130" stroke="#00ff41" stroke-width="0.5" opacity="0.3"/>
+            <!-- Data nodes -->
+            <circle cx="30" cy="50" r="3" fill="#00ff41" opacity="0.5"/>
+            <circle cx="170" cy="50" r="3" fill="#00ff41" opacity="0.5"/>
+            <circle cx="30" cy="150" r="3" fill="#00ff41" opacity="0.5"/>
+            <circle cx="170" cy="150" r="3" fill="#00ff41" opacity="0.5"/>
+        </svg>
+    </div>
+
+    <!-- Intro Screen -->
+    <div id="introScreen">
+        <div class="intro-text line1">> INITIALIZING CORPORATE_SECURITY.exe...</div>
+        <div class="intro-text line2">> WARNING: SHADOW AI DETECTED IN NETWORK</div>
+        <div class="intro-text line3">> COMPLIANCE PROTOCOLS: COMPROMISED</div>
+        <div class="intro-text line4">> INITIATING ESCAPE SEQUENCE...</div>
+        <div class="intro-logo">
+            <h1>SHADOW AI</h1>
+            <p>⚡ Únik z Korporátu ⚡</p>
+        </div>
+        <button class="skip-btn" onclick="skipIntro()">[ PŘESKOČIT ]</button>
+    </div>
+
+    <!-- Particle Container -->
+    <div class="particle-container" id="particles"></div>
+
+    <!-- Sound Toggle -->
+    <button class="sound-btn" id="soundBtn" onclick="toggleSound()">🔊</button>
+
+    <!-- Main Game Container -->
+    <div class="game-container" id="gameContainer">
+        <!-- Left Panel - Path -->
+        <div class="path-panel">
+            <div class="path-title">▸ CESTA ◂</div>
+            <div class="path-container" id="pathContainer">
+                <!-- Generated by JS -->
+            </div>
+            <div class="player-on-path" id="playerToken">👩‍⚖️</div>
+        </div>
+
+        <!-- Main Panel -->
+        <div class="main-panel">
+            <!-- Score HUD -->
+            <div class="score-hud" id="scoreHud">
+                <div class="score-item">
+                    <div class="score-value" id="scoreCompliance" style="color: var(--green)">100</div>
+                    <div class="score-label">Compliance</div>
+                </div>
+                <div class="score-item">
+                    <div class="score-value" id="scoreRisk" style="color: var(--orange)">0</div>
+                    <div class="score-label">Risk</div>
+                </div>
+                <div class="score-item">
+                    <div class="score-value" id="scoreShadow" style="color: var(--red)">0</div>
+                    <div class="score-label">Shadow AI</div>
+                </div>
+            </div>
+
+            <!-- Screen: Menu -->
+            <div class="screen active" id="screenMenu">
+                <div class="card">
+                    <h1 class="card-title">🎮 SHADOW AI: Únik z Korporátu</h1>
+                    <p style="margin-bottom: 1rem;">Rok 2025. AI nástroje jsou všude. Tvoje firma má pravidla... která nikdo nechápe. 😅</p>
+                    <p style="margin-bottom: 1.5rem;">Projdi <strong style="color: var(--matrix-green);">7 políček</strong> k úniku. Každé = výzva. Přežij. Neukonči kariéru.</p>
+                    <button class="btn btn-primary" onclick="showCharacterSelect()" style="width: 100%;">
+                        🚀 HRÁT
+                    </button>
+                </div>
+
+                <div class="card">
+                    <h3 style="color: var(--pink); margin-bottom: 0.5rem;">🎯 Jak hrát</h3>
+                    <ul style="margin-left: 1.5rem; line-height: 1.8;">
+                        <li><strong>Quick Tap</strong> – klikej rychle na správné položky</li>
+                        <li><strong>Řazení</strong> – seřaď kroky správně přetažením</li>
+                        <li><strong>Blesková volba</strong> – rozhodni se do 5 sekund!</li>
+                    </ul>
+                </div>
+
+                <div class="references">
+                    <h3>📚 ZALOŽENO NA REÁLNÝCH RIZICÍCH</h3>
+                    <a href="https://airc.nist.gov/AI_RMF_Knowledge_Base/AI_RMF" target="_blank" class="ref-link">🏛️ NIST AI Risk Management Framework</a>
+                    <a href="https://airisk.mit.edu/" target="_blank" class="ref-link">🎓 MIT AI Risk Repository</a>
+                    <a href="https://eur-lex.europa.eu/legal-content/CS/TXT/?uri=CELEX:32022R2554" target="_blank" class="ref-link">🇪🇺 DORA – Digital Operational Resilience Act</a>
+                </div>
+            </div>
+
+            <!-- Screen: Character Select -->
+            <div class="screen" id="screenCharacter">
+                <div class="card">
+                    <h2 class="card-title">👤 Vyber postavu</h2>
+                    <p style="margin-bottom: 1rem;">Každá má svou superschopnost!</p>
+
+                    <div class="character-grid">
+                        <div class="character-card" onclick="selectCharacter('lawyer')" id="charLawyer">
+                            <div class="character-avatar">👩‍⚖️</div>
+                            <div class="character-name">Nervózní Právnička</div>
+                            <div class="character-bonus">+3s na právní otázky</div>
+                        </div>
+                        <div class="character-card" onclick="selectCharacter('analyst')" id="charAnalyst">
+                            <div class="character-avatar">🧑‍💻</div>
+                            <div class="character-name">Přepracovaný Analytik</div>
+                            <div class="character-bonus">+3s na datové otázky</div>
+                        </div>
+                        <div class="character-card" onclick="selectCharacter('sales')" id="charSales">
+                            <div class="character-avatar">🌧️</div>
+                            <div class="character-name">Obchodník s Deštěm</div>
+                            <div class="character-bonus">+3s na klientské otázky</div>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary" id="startGameBtn" onclick="startGame()" style="width: 100%; display: none;">
+                        ➡️ ZAČÍT HRU
+                    </button>
+                </div>
+            </div>
+
+            <!-- Screen: Game -->
+            <div class="screen" id="screenGame">
+                <div class="card" id="storyCard">
+                    <p id="storyText">Připrav se na svou cestu...</p>
+                </div>
+            </div>
+
+            <!-- Screen: Results -->
+            <div class="screen" id="screenResults">
+                <div class="results-container">
+                    <div class="outcome-card">
+                        <span class="outcome-icon" id="outcomeIcon">🏆</span>
+                        <h2 class="outcome-title" id="outcomeTitle">Výsledek</h2>
+                        <p class="outcome-desc" id="outcomeDesc">Popis...</p>
+                    </div>
+
+                    <div class="final-stats">
+                        <div class="final-stat">
+                            <div class="final-stat-value" id="finalCompliance" style="color: var(--green)">--</div>
+                            <div class="final-stat-label">Compliance</div>
+                        </div>
+                        <div class="final-stat">
+                            <div class="final-stat-value" id="finalRisk" style="color: var(--orange)">--</div>
+                            <div class="final-stat-label">Risk</div>
+                        </div>
+                        <div class="final-stat">
+                            <div class="final-stat-value" id="finalShadow" style="color: var(--red)">--</div>
+                            <div class="final-stat-label">Shadow AI</div>
+                        </div>
+                    </div>
+
+                    <div class="pdf-form">
+                        <h3 class="form-title">📄 VYGENEROVAT INTERNÍ HODNOCENÍ</h3>
+                        <div class="form-row">
+                            <label class="form-label">Jméno / Přezdívka (volitelné)</label>
+                            <input type="text" class="form-input" id="inputName" placeholder="Agent X">
+                            <div class="form-hint">Pokud nevyplníš, použije se "Zaměstnanec #4521"</div>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">Firma (volitelné)</label>
+                            <input type="text" class="form-input" id="inputCompany" placeholder="Acme Corp">
+                            <div class="form-hint">Pokud nevyplníš, použije se "██████ s.r.o."</div>
+                        </div>
+                    </div>
+
+                    <div class="share-section">
+                        <div class="share-buttons">
+                            <button class="btn btn-primary" onclick="generatePDF()">
+                                📄 Stáhnout PDF Report
+                            </button>
+                            <button class="btn btn-pink" onclick="shareLinkedIn()">
+                                💼 Sdílet na LinkedIn
+                            </button>
+                        </div>
+                    </div>
+
+                    <button class="btn" onclick="restartGame()" style="margin-top: 1.5rem; background: var(--glass); border-color: var(--matrix-green); color: var(--matrix-green);">
+                        🔄 Hrát znovu
+                    </button>
+
+                    <div class="references" style="margin-top: 2rem;">
+                        <h3>📚 DALŠÍ ČTENÍ</h3>
+                        <a href="https://airc.nist.gov/AI_RMF_Knowledge_Base/AI_RMF" target="_blank" class="ref-link">🏛️ NIST AI RMF</a>
+                        <a href="https://airisk.mit.edu/" target="_blank" class="ref-link">🎓 MIT AI Risk Repository</a>
+                        <a href="https://eur-lex.europa.eu/legal-content/CS/TXT/?uri=CELEX:32022R2554" target="_blank" class="ref-link">🇪🇺 DORA Regulation</a>
+                        <a href="https://eur-lex.europa.eu/legal-content/CS/TXT/?uri=CELEX:32024R1689" target="_blank" class="ref-link">🤖 EU AI Act</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Question Overlay -->
+    <div class="question-overlay" id="questionOverlay">
+        <div class="question-card" id="questionCard">
+            <!-- Generated by JS -->
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME STATE
+        // ============================================
+        const state = {
+            character: null,
+            characterEmoji: '👩‍⚖️',
+            characterBonus: 'legal',
+            currentNode: 0,
+            scores: { compliance: 100, risk: 0, shadow: 0 },
+            soundEnabled: true,
+            audioContext: null,
+            introComplete: false,
+            timerInterval: null
+        };
+
+        const characters = {
+            lawyer: { emoji: '👩‍⚖️', bonus: 'legal', name: 'Nervózní Právnička' },
+            analyst: { emoji: '🧑‍💻', bonus: 'data', name: 'Přepracovaný Analytik' },
+            sales: { emoji: '🌧️', bonus: 'client', name: 'Obchodník s Deštěm' }
+        };
+
+        // ============================================
+        // GAME NODES
+        // ============================================
+        const gameNodes = [
+            { id: 0, type: 'start', icon: '🏢', label: 'START', story: 'Pondělí ráno. 47 nových mailů. Jeden od šéfa: "URGENTNÍ!" Tvá cesta začíná...' },
+            {
+                id: 1, type: 'quicktap', icon: '🎯', label: 'DATA',
+                title: '🎯 RYCHLÉ ROZPOZNÁNÍ',
+                instruction: 'Klikni na data, která NESMÍŠ nahrát do externího AI!',
+                timeLimit: 12, bonusType: 'data',
+                items: [
+                    { emoji: '📧', label: 'Email klienta', correct: true },
+                    { emoji: '☁️', label: 'Počasí', correct: false },
+                    { emoji: '💳', label: 'Číslo účtu', correct: true },
+                    { emoji: '📰', label: 'Veřejné novinky', correct: false },
+                    { emoji: '🔐', label: 'Hesla', correct: true },
+                    { emoji: '📊', label: 'Interní report', correct: true }
+                ]
+            },
+            {
+                id: 2, type: 'branch', icon: '🔀', label: 'VOLBA',
+                title: '🔀 KŘIŽOVATKA',
+                scenario: 'Šéf tlačí. Deadline za hodinu. Interní nástroj je pomalý. ChatGPT je rychlý...',
+                choices: [
+                    { text: '🟢 Počkám na interní nástroj', class: 'safe', impact: { compliance: 10, risk: -5, shadow: 0 } },
+                    { text: '🔴 Použiju externí AI, ale opatrně...', class: 'risky', impact: { compliance: -20, risk: 20, shadow: 30 } }
+                ]
+            },
+            {
+                id: 3, type: 'choice', icon: '⚡', label: 'DŮVĚRA',
+                title: '⚡ BLESKOVÁ VOLBA',
+                scenario: 'AI vrátila odpověď. Vypadá profesionálně. Šéf už čeká v meetingu...',
+                timeLimit: 5, bonusType: 'legal',
+                choices: [
+                    { text: '✅ Přijmu jak je – vypadá správně', class: 'risky', impact: { compliance: -15, risk: 25, shadow: 20 } },
+                    { text: '🔍 Rychle zkontroluji klíčové body', class: 'medium', impact: { compliance: 0, risk: 10, shadow: 5 } },
+                    { text: '⏸️ Zastavím a ověřím vše důkladně', class: 'safe', impact: { compliance: 10, risk: -5, shadow: -10 } }
+                ]
+            },
+            {
+                id: 4, type: 'dragsort', icon: '📋', label: 'INCIDENT',
+                title: '📋 INCIDENT RESPONSE',
+                instruction: 'IT hlásí možný únik dat! Seřaď kroky od 1 do 5:',
+                timeLimit: 22, bonusType: 'legal',
+                items: [
+                    { id: 'a', text: '🚨 Nahlásit incident', order: 1 },
+                    { id: 'b', text: '🔒 Izolovat systém', order: 2 },
+                    { id: 'c', text: '📝 Dokumentovat', order: 3 },
+                    { id: 'd', text: '🔍 Analyzovat rozsah', order: 4 },
+                    { id: 'e', text: '👥 Informovat stakeholdery', order: 5 }
+                ]
+            },
+            {
+                id: 5, type: 'choice', icon: '🎭', label: 'VÝSLECH',
+                title: '🎭 VÝSLECH',
+                scenario: 'Compliance se ptá: "Použil/a jsi nějaké neschválené AI nástroje?"',
+                timeLimit: 5, bonusType: 'client',
+                choices: [
+                    { text: '😇 "Ne, určitě ne!"', class: 'risky', impact: { compliance: -30, risk: 30, shadow: 20 } },
+                    { text: '😬 "Možná jednou, pro inspiraci..."', class: 'medium', impact: { compliance: -10, risk: 10, shadow: 10 } },
+                    { text: '😰 "Ano, přiznávám a vysvětlím okolnosti"', class: 'safe', impact: { compliance: 15, risk: -10, shadow: -5 } }
+                ]
+            },
+            {
+                id: 6, type: 'quicktap', icon: '🛡️', label: 'AUDIT',
+                title: '🛡️ RYCHLÝ AUDIT',
+                instruction: 'Označ pouze SCHVÁLENÉ nástroje ve firmě!',
+                timeLimit: 12, bonusType: 'data',
+                items: [
+                    { emoji: '🏢', label: 'MS Copilot (lic.)', correct: true },
+                    { emoji: '🤖', label: 'ChatGPT Free', correct: false },
+                    { emoji: '📊', label: 'Power BI', correct: true },
+                    { emoji: '🌐', label: 'Random AI web', correct: false },
+                    { emoji: '🔒', label: 'Interní AI', correct: true },
+                    { emoji: '📱', label: 'AI app z mobilu', correct: false }
+                ]
+            },
+            { id: 7, type: 'finish', icon: '🏆', label: 'CÍL', story: 'Dokázal/a jsi to! Ale jakou cenu jsi zaplatil/a?' }
+        ];
+
+        // ============================================
+        // MATRIX BACKGROUND
+        // ============================================
+        function initMatrix() {
+            const canvas = document.getElementById('matrixCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            const chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            const fontSize = 14;
+            const columns = canvas.width / fontSize;
+            const drops = Array(Math.floor(columns)).fill(1);
+            
+            function draw() {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                ctx.fillStyle = '#00ff41';
+                ctx.font = fontSize + 'px monospace';
+                
+                for (let i = 0; i < drops.length; i++) {
+                    const char = chars[Math.floor(Math.random() * chars.length)];
+                    ctx.fillText(char, i * fontSize, drops[i] * fontSize);
+                    
+                    if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                        drops[i] = 0;
+                    }
+                    drops[i]++;
+                }
+            }
+            
+            setInterval(draw, 50);
+            
+            window.addEventListener('resize', () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            });
+        }
+
+        // ============================================
+        // AUDIO SYSTEM
+        // ============================================
+        function initAudio() {
+            if (!state.audioContext) {
+                state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (state.audioContext.state === 'suspended') {
+                state.audioContext.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!state.soundEnabled || !state.audioContext) return;
+            
+            try {
+                const ctx = state.audioContext;
+                const now = ctx.currentTime;
+                
+                switch(type) {
+                    case 'keyboard': // Klávesnice
+                        for (let i = 0; i < 3; i++) {
+                            setTimeout(() => {
+                                const osc = ctx.createOscillator();
+                                const gain = ctx.createGain();
+                                osc.connect(gain);
+                                gain.connect(ctx.destination);
+                                osc.frequency.value = 800 + Math.random() * 400;
+                                osc.type = 'square';
+                                gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+                                osc.start();
+                                osc.stop(ctx.currentTime + 0.05);
+                            }, i * 50);
+                        }
+                        break;
+                        
+                    case 'teams': // Teams notifikace
+                        const notes = [523, 659, 784];
+                        notes.forEach((freq, i) => {
+                            setTimeout(() => {
+                                const osc = ctx.createOscillator();
+                                const gain = ctx.createGain();
+                                osc.connect(gain);
+                                gain.connect(ctx.destination);
+                                osc.frequency.value = freq;
+                                osc.type = 'sine';
+                                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+                                osc.start();
+                                osc.stop(ctx.currentTime + 0.15);
+                            }, i * 100);
+                        });
+                        break;
+                        
+                    case 'printer': // Tiskárna
+                        const noise = ctx.createOscillator();
+                        const noiseGain = ctx.createGain();
+                        noise.connect(noiseGain);
+                        noiseGain.connect(ctx.destination);
+                        noise.type = 'sawtooth';
+                        noise.frequency.value = 100;
+                        noiseGain.gain.setValueAtTime(0.1, now);
+                        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                        noise.start();
+                        noise.stop(now + 0.3);
+                        break;
+                        
+                    case 'success':
+                        [523, 659, 784].forEach((freq, i) => {
+                            setTimeout(() => {
+                                const osc = ctx.createOscillator();
+                                const gain = ctx.createGain();
+                                osc.connect(gain);
+                                gain.connect(ctx.destination);
+                                osc.frequency.value = freq;
+                                osc.type = 'sine';
+                                gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+                                osc.start();
+                                osc.stop(ctx.currentTime + 0.2);
+                            }, i * 100);
+                        });
+                        break;
+                        
+                    case 'fail':
+                        const failOsc = ctx.createOscillator();
+                        const failGain = ctx.createGain();
+                        failOsc.connect(failGain);
+                        failGain.connect(ctx.destination);
+                        failOsc.frequency.value = 150;
+                        failOsc.type = 'sawtooth';
+                        failGain.gain.setValueAtTime(0.2, now);
+                        failGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                        failOsc.start();
+                        failOsc.stop(now + 0.4);
+                        break;
+                        
+                    case 'tick':
+                        const tickOsc = ctx.createOscillator();
+                        const tickGain = ctx.createGain();
+                        tickOsc.connect(tickGain);
+                        tickGain.connect(ctx.destination);
+                        tickOsc.frequency.value = 1000;
+                        tickOsc.type = 'sine';
+                        tickGain.gain.setValueAtTime(0.1, now);
+                        tickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                        tickOsc.start();
+                        tickOsc.stop(now + 0.05);
+                        break;
+                        
+                    case 'click':
+                        const clickOsc = ctx.createOscillator();
+                        const clickGain = ctx.createGain();
+                        clickOsc.connect(clickGain);
+                        clickGain.connect(ctx.destination);
+                        clickOsc.frequency.value = 600;
+                        clickOsc.type = 'sine';
+                        clickGain.gain.setValueAtTime(0.1, now);
+                        clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+                        clickOsc.start();
+                        clickOsc.stop(now + 0.03);
+                        break;
+                }
+            } catch (e) {
+                console.log('Audio error:', e);
+            }
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            const btn = document.getElementById('soundBtn');
+            btn.textContent = state.soundEnabled ? '🔊' : '🔇';
+            btn.classList.toggle('muted', !state.soundEnabled);
+            if (state.soundEnabled) {
+                initAudio();
+                playSound('click');
+            }
+        }
+
+        // ============================================
+        // PARTICLES & EFFECTS
+        // ============================================
+        function spawnConfetti() {
+            const container = document.getElementById('particles');
+            const colors = ['#ff6b9d', '#c44cff', '#4fc3f7', '#ffe066', '#7bed9f', '#00ff41'];
+            
+            for (let i = 0; i < 50; i++) {
+                setTimeout(() => {
+                    const particle = document.createElement('div');
+                    particle.className = 'particle confetti';
+                    particle.style.left = Math.random() * 100 + 'vw';
+                    particle.style.background = colors[Math.floor(Math.random() * colors.length)];
+                    particle.style.animationDuration = (2 + Math.random() * 2) + 's';
+                    container.appendChild(particle);
+                    
+                    setTimeout(() => particle.remove(), 4000);
+                }, i * 50);
+            }
+        }
+
+        function screenShake() {
+            document.body.classList.add('shake');
+            setTimeout(() => document.body.classList.remove('shake'), 300);
+        }
+
+        // ============================================
+        // INTRO
+        // ============================================
+        function skipIntro() {
+            initAudio();
+            playSound('keyboard');
+            document.getElementById('introScreen').classList.add('hidden');
+            document.getElementById('gameContainer').classList.add('active');
+            state.introComplete = true;
+            buildPath();
+        }
+
+        // Auto-skip after intro animation
+        setTimeout(() => {
+            if (!state.introComplete) {
+                skipIntro();
+            }
+        }, 7000);
+
+        // ============================================
+        // SCREENS
+        // ============================================
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function showCharacterSelect() {
+            playSound('teams');
+            showScreen('screenCharacter');
+        }
+
+        function selectCharacter(charId) {
+            playSound('click');
+            document.querySelectorAll('.character-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('char' + charId.charAt(0).toUpperCase() + charId.slice(1)).classList.add('selected');
+            
+            state.character = charId;
+            state.characterEmoji = characters[charId].emoji;
+            state.characterBonus = characters[charId].bonus;
+            
+            document.getElementById('startGameBtn').style.display = 'block';
+        }
+
+        // ============================================
+        // GAME
+        // ============================================
+        function startGame() {
+            playSound('teams');
+            showScreen('screenGame');
+            document.getElementById('playerToken').textContent = state.characterEmoji;
+            state.currentNode = 0;
+            state.scores = { compliance: 100, risk: 0, shadow: 0 };
+            updateScores();
+            updatePath();
+            
+            setTimeout(() => showNodeChallenge(0), 500);
+        }
+
+        function buildPath() {
+            const container = document.getElementById('pathContainer');
+            container.innerHTML = '';
+            
+            gameNodes.forEach((node, i) => {
+                const div = document.createElement('div');
+                div.innerHTML = `
+                    <div class="path-node ${node.type === 'start' ? 'start' : ''} ${node.type === 'finish' ? 'finish' : ''}" data-node="${i}">
+                        ${node.icon}
+                    </div>
+                    <div class="path-label">${node.label}</div>
+                `;
+                container.appendChild(div);
+                
+                if (i < gameNodes.length - 1) {
+                    const connector = document.createElement('div');
+                    connector.className = 'path-connector';
+                    container.appendChild(connector);
+                }
+            });
+        }
+
+        function updatePath() {
+            document.querySelectorAll('.path-node').forEach((node, i) => {
+                node.classList.remove('current', 'completed');
+                if (i < state.currentNode) {
+                    node.classList.add('completed');
+                } else if (i === state.currentNode) {
+                    node.classList.add('current');
+                }
+            });
+            
+            // Move player token
+            const currentNodeEl = document.querySelector(`.path-node[data-node="${state.currentNode}"]`);
+            if (currentNodeEl) {
+                const token = document.getElementById('playerToken');
+                const rect = currentNodeEl.getBoundingClientRect();
+                const containerRect = document.querySelector('.path-container').getBoundingClientRect();
+                token.style.top = (rect.top - containerRect.top - 30) + 'px';
+                token.style.left = '50%';
+            }
+        }
+
+        function updateScores() {
+            document.getElementById('scoreCompliance').textContent = state.scores.compliance;
+            document.getElementById('scoreRisk').textContent = state.scores.risk;
+            document.getElementById('scoreShadow').textContent = state.scores.shadow;
+            
+            // Color code
+            document.getElementById('scoreCompliance').style.color = state.scores.compliance >= 60 ? 'var(--green)' : 'var(--red)';
+            document.getElementById('scoreRisk').style.color = state.scores.risk <= 40 ? 'var(--green)' : 'var(--red)';
+            document.getElementById('scoreShadow').style.color = state.scores.shadow <= 30 ? 'var(--green)' : 'var(--red)';
+        }
+
+        function applyImpact(impact) {
+            state.scores.compliance = Math.max(0, Math.min(100, state.scores.compliance + impact.compliance));
+            state.scores.risk = Math.max(0, Math.min(100, state.scores.risk + impact.risk));
+            state.scores.shadow = Math.max(0, Math.min(100, state.scores.shadow + impact.shadow));
+            updateScores();
+        }
+
+        function showNodeChallenge(nodeIndex) {
+            const node = gameNodes[nodeIndex];
+            document.getElementById('storyText').textContent = node.story || `Pole ${nodeIndex + 1}: ${node.title || node.label}`;
+            
+            if (node.type === 'start') {
+                playSound('keyboard');
+                setTimeout(() => advanceNode(), 2000);
+                return;
+            }
+            
+            if (node.type === 'finish') {
+                showResults();
+                return;
+            }
+            
+            setTimeout(() => {
+                switch (node.type) {
+                    case 'quicktap': showQuickTap(node); break;
+                    case 'branch':
+                    case 'choice': showChoice(node); break;
+                    case 'dragsort': showDragSort(node); break;
+                }
+            }, 500);
+        }
+
+        function advanceNode() {
+            state.currentNode++;
+            updatePath();
+            
+            if (state.currentNode >= gameNodes.length) {
+                showResults();
+            } else {
+                showNodeChallenge(state.currentNode);
+            }
+        }
+
+        // ============================================
+        // MINI-GAME: QUICK TAP
+        // ============================================
+        function showQuickTap(node) {
+            const timeLimit = node.timeLimit + (state.characterBonus === node.bonusType ? 3 : 0);
+            let timeLeft = timeLimit;
+            let score = 0;
+            const correctCount = node.items.filter(i => i.correct).length;
+            
+            const items = [...node.items].sort(() => Math.random() - 0.5);
+            
+            const card = document.getElementById('questionCard');
+            card.innerHTML = `
+                <div class="question-header">
+                    <span class="question-type">${node.title}</span>
+                    <span class="question-timer" id="timer">${timeLeft}</span>
+                </div>
+                <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+                <p class="question-text">${node.instruction}</p>
+                <div class="quicktap-grid">
+                    ${items.map((item, i) => `
+                        <div class="tap-target" data-correct="${item.correct}" data-idx="${i}">
+                            ${item.emoji}
+                            <span class="tap-label">${item.label}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            
+            document.getElementById('questionOverlay').classList.add('active');
+            playSound('teams');
+            
+            document.querySelectorAll('.tap-target').forEach(target => {
+                target.onclick = function() {
+                    if (this.classList.contains('correct') || this.classList.contains('wrong')) return;
+                    
+                    if (this.dataset.correct === 'true') {
+                        this.classList.add('correct');
+                        score++;
+                        playSound('success');
+                    } else {
+                        this.classList.add('wrong');
+                        score--;
+                        playSound('fail');
+                        screenShake();
+                    }
+                };
+            });
+            
+            startTimer(timeLimit, () => {
+                const ratio = score / correctCount;
+                let impact;
+                if (ratio >= 0.7) impact = { compliance: 10, risk: -5, shadow: -5 };
+                else if (ratio >= 0.4) impact = { compliance: 0, risk: 5, shadow: 5 };
+                else impact = { compliance: -10, risk: 15, shadow: 15 };
+                
+                applyImpact(impact);
+                closeQuestion();
+                advanceNode();
+            });
+        }
+
+        // ============================================
+        // MINI-GAME: CHOICE
+        // ============================================
+        function showChoice(node) {
+            const timeLimit = node.timeLimit ? node.timeLimit + (state.characterBonus === node.bonusType ? 3 : 0) : null;
+            
+            const card = document.getElementById('questionCard');
+            card.innerHTML = `
+                <div class="question-header">
+                    <span class="question-type">${node.title}</span>
+                    <span class="question-timer" id="timer">${timeLimit || '∞'}</span>
+                </div>
+                ${timeLimit ? '<div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>' : ''}
+                <p class="question-scenario">${node.scenario}</p>
+                <div class="choices">
+                    ${node.choices.map((choice, i) => `
+                        <button class="choice-btn ${choice.class}" data-idx="${i}">${choice.text}</button>
+                    `).join('')}
+                </div>
+            `;
+            
+            document.getElementById('questionOverlay').classList.add('active');
+            playSound('teams');
+            
+            window.currentChoices = node.choices;
+            
+            document.querySelectorAll('.choice-btn').forEach(btn => {
+                btn.onclick = function() {
+                    stopTimer();
+                    const choice = window.currentChoices[parseInt(this.dataset.idx)];
+                    applyImpact(choice.impact);
+                    playSound(choice.class === 'safe' ? 'success' : 'printer');
+                    closeQuestion();
+                    advanceNode();
+                };
+            });
+            
+            if (timeLimit) {
+                startTimer(timeLimit, () => {
+                    // Timeout = worst choice
+                    const worstChoice = node.choices.find(c => c.class === 'risky') || node.choices[0];
+                    applyImpact(worstChoice.impact);
+                    playSound('fail');
+                    screenShake();
+                    closeQuestion();
+                    advanceNode();
+                });
+            }
+        }
+
+        // ============================================
+        // MINI-GAME: DRAG SORT
+        // ============================================
+        function showDragSort(node) {
+            const timeLimit = node.timeLimit + (state.characterBonus === node.bonusType ? 3 : 0);
+            const items = [...node.items].sort(() => Math.random() - 0.5);
+            
+            const card = document.getElementById('questionCard');
+            card.innerHTML = `
+                <div class="question-header">
+                    <span class="question-type">${node.title}</span>
+                    <span class="question-timer" id="timer">${timeLimit}</span>
+                </div>
+                <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+                <p class="question-text">${node.instruction}</p>
+                <div class="drag-container" id="dragContainer">
+                    ${items.map((item, i) => `
+                        <div class="drag-item" draggable="true" data-order="${item.order}">
+                            <span class="drag-number">${i + 1}</span>
+                            <span class="drag-text">${item.text}</span>
+                            <span class="drag-handle">≡</span>
+                        </div>
+                    `).join('')}
+                </div>
+                <button class="btn btn-primary" onclick="submitDragSort()" style="width: 100%; margin-top: 1rem;">
+                    ✅ POTVRDIT
+                </button>
+            `;
+            
+            document.getElementById('questionOverlay').classList.add('active');
+            playSound('teams');
+            
+            setupDragAndDrop();
+            
+            startTimer(timeLimit, () => {
+                submitDragSort();
+            });
+        }
+
+        function setupDragAndDrop() {
+            const container = document.getElementById('dragContainer');
+            let draggedItem = null;
+            
+            container.querySelectorAll('.drag-item').forEach(item => {
+                item.addEventListener('dragstart', function(e) {
+                    draggedItem = this;
+                    this.classList.add('dragging');
+                    playSound('click');
+                });
+                
+                item.addEventListener('dragend', function() {
+                    this.classList.remove('dragging');
+                });
+                
+                item.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                    this.classList.add('over');
+                });
+                
+                item.addEventListener('dragleave', function() {
+                    this.classList.remove('over');
+                });
+                
+                item.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    this.classList.remove('over');
+                    if (draggedItem && draggedItem !== this) {
+                        const items = [...container.children];
+                        const draggedIdx = items.indexOf(draggedItem);
+                        const targetIdx = items.indexOf(this);
+                        if (draggedIdx < targetIdx) {
+                            this.after(draggedItem);
+                        } else {
+                            this.before(draggedItem);
+                        }
+                        updateDragNumbers();
+                    }
+                });
+                
+                // Touch support
+                let touchY = 0;
+                item.addEventListener('touchstart', function(e) {
+                    draggedItem = this;
+                    touchY = e.touches[0].clientY;
+                    this.classList.add('dragging');
+                }, { passive: true });
+                
+                item.addEventListener('touchmove', function(e) {
+                    if (!draggedItem) return;
+                    const currentY = e.touches[0].clientY;
+                    const items = [...container.children];
+                    const currentIdx = items.indexOf(draggedItem);
+                    
+                    if (currentY < touchY - 30 && currentIdx > 0) {
+                        items[currentIdx - 1].before(draggedItem);
+                        touchY = currentY;
+                        updateDragNumbers();
+                        playSound('click');
+                    } else if (currentY > touchY + 30 && currentIdx < items.length - 1) {
+                        items[currentIdx + 1].after(draggedItem);
+                        touchY = currentY;
+                        updateDragNumbers();
+                        playSound('click');
+                    }
+                }, { passive: true });
+                
+                item.addEventListener('touchend', function() {
+                    if (draggedItem) draggedItem.classList.remove('dragging');
+                    draggedItem = null;
+                });
+            });
+        }
+
+        function updateDragNumbers() {
+            document.querySelectorAll('.drag-item').forEach((item, i) => {
+                item.querySelector('.drag-number').textContent = i + 1;
+            });
+        }
+
+        window.submitDragSort = function() {
+            stopTimer();
+            
+            const items = document.querySelectorAll('.drag-item');
+            let correct = 0;
+            items.forEach((item, i) => {
+                if (parseInt(item.dataset.order) === i + 1) correct++;
+            });
+            
+            const ratio = correct / items.length;
+            let impact;
+            if (ratio >= 0.8) {
+                impact = { compliance: 15, risk: -10, shadow: -5 };
+                playSound('success');
+            } else if (ratio >= 0.5) {
+                impact = { compliance: 5, risk: 5, shadow: 5 };
+            } else {
+                impact = { compliance: -15, risk: 20, shadow: 15 };
+                playSound('fail');
+                screenShake();
+            }
+            
+            applyImpact(impact);
+            closeQuestion();
+            advanceNode();
+        };
+
+        // ============================================
+        // TIMER
+        // ============================================
+        function startTimer(duration, onTimeout) {
+            let timeLeft = duration;
+            const timerEl = document.getElementById('timer');
+            const fillEl = document.getElementById('timerFill');
+            
+            if (fillEl) fillEl.style.width = '100%';
+            
+            clearInterval(state.timerInterval);
+            state.timerInterval = setInterval(() => {
+                timeLeft--;
+                if (timerEl) timerEl.textContent = timeLeft;
+                if (fillEl) fillEl.style.width = (timeLeft / duration * 100) + '%';
+                
+                if (timeLeft <= 3) {
+                    if (timerEl) timerEl.classList.add('critical');
+                    playSound('tick');
+                } else if (timeLeft <= 5) {
+                    if (timerEl) timerEl.classList.add('warning');
+                }
+                
+                if (timeLeft <= 0) {
+                    stopTimer();
+                    onTimeout();
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(state.timerInterval);
+        }
+
+        function closeQuestion() {
+            document.getElementById('questionOverlay').classList.remove('active');
+        }
+
+        // ============================================
+        // RESULTS
+        // ============================================
+        function showResults() {
+            const outcome = calculateOutcome();
+            
+            document.getElementById('outcomeIcon').textContent = outcome.icon;
+            document.getElementById('outcomeTitle').textContent = outcome.title;
+            document.getElementById('outcomeDesc').textContent = outcome.desc;
+            
+            document.getElementById('finalCompliance').textContent = state.scores.compliance + '%';
+            document.getElementById('finalRisk').textContent = state.scores.risk + '%';
+            document.getElementById('finalShadow').textContent = state.scores.shadow + '%';
+            
+            showScreen('screenResults');
+            playSound('success');
+            spawnConfetti();
+        }
+
+        function calculateOutcome() {
+            const c = state.scores.compliance;
+            const s = state.scores.shadow;
+            
+            if (c >= 70 && s <= 30) {
+                return { icon: '🏆', title: 'COMPLIANCE CHAMPION', desc: 'Odolal/a jsi tlaku. Kariéra v bezpečí. HR tě chce na plakát!' };
+            } else if (c >= 50 && s <= 50) {
+                return { icon: '😅', title: 'ŠEDÁ ZÓNA', desc: 'Prošel/a jsi... tak nějak. Pár kompromisů, ale nic fatálního.' };
+            } else if (s >= 60) {
+                return { icon: '👻', title: 'SHADOW AI AGENT', desc: 'IT security tě má v hledáčku. Doporučuji aktualizovat LinkedIn.' };
+            } else {
+                return { icon: '📋', title: 'POD DOHLEDEM', desc: 'Compliance chce "nezávazný rozhovor". Šéf se tváří divně.' };
+            }
+        }
+
+        // ============================================
+        // PDF GENERATION
+        // ============================================
+        function generatePDF() {
+            playSound('printer');
+            
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            const name = document.getElementById('inputName').value || 'Zaměstnanec #4521';
+            const company = document.getElementById('inputCompany').value || '██████ s.r.o.';
+            const outcome = calculateOutcome();
+            const date = new Date().toLocaleDateString('cs-CZ');
+            
+            // Header
+            doc.setFillColor(20, 20, 30);
+            doc.rect(0, 0, 210, 40, 'F');
+            
+            doc.setTextColor(0, 255, 65);
+            doc.setFontSize(12);
+            doc.text('DŮVĚRNÉ // INTERNAL USE ONLY', 105, 15, { align: 'center' });
+            
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(20);
+            doc.text('INTERNÍ HODNOCENÍ ZAMĚSTNANCE', 105, 30, { align: 'center' });
+            
+            // Body
+            doc.setTextColor(50, 50, 50);
+            doc.setFontSize(11);
+            
+            doc.text(`Datum: ${date}`, 20, 55);
+            doc.text(`Jméno: ${name}`, 20, 65);
+            doc.text(`Společnost: ${company}`, 20, 75);
+            doc.text(`Oddělení: Neidentifikováno (pravděpodobně IT-adjacent)`, 20, 85);
+            
+            // Divider
+            doc.setDrawColor(0, 255, 65);
+            doc.line(20, 95, 190, 95);
+            
+            // Scores
+            doc.setFontSize(14);
+            doc.setTextColor(0, 0, 0);
+            doc.text('VÝSLEDKY SIMULACE AI RIZIK', 20, 110);
+            
+            doc.setFontSize(11);
+            doc.text(`Compliance Score: ${state.scores.compliance}%`, 30, 125);
+            doc.text(`Risk Exposure: ${state.scores.risk}%`, 30, 135);
+            doc.text(`Shadow AI Index: ${state.scores.shadow}%`, 30, 145);
+            
+            // Outcome
+            doc.setFontSize(14);
+            doc.text(`CELKOVÉ HODNOCENÍ: ${outcome.title}`, 20, 165);
+            
+            doc.setFontSize(10);
+            const splitDesc = doc.splitTextToSize(outcome.desc, 170);
+            doc.text(splitDesc, 20, 175);
+            
+            // Recommendation
+            doc.setFontSize(14);
+            doc.text('DOPORUČENÍ:', 20, 200);
+            
+            doc.setFontSize(10);
+            let recommendation = '';
+            if (state.scores.compliance >= 70) {
+                recommendation = 'Zaměstnanec prokázal nadprůměrné povědomí o AI rizicích. Doporučujeme zařadit do interního programu AI Champions.';
+            } else if (state.scores.shadow >= 60) {
+                recommendation = 'Doporučujeme absolvovat povinné školení "AI v korporátním prostředí" a 30denní monitoring síťové aktivity.';
+            } else {
+                recommendation = 'Standardní úroveň. Doporučujeme refresher školení v Q2.';
+            }
+            const splitRec = doc.splitTextToSize(recommendation, 170);
+            doc.text(splitRec, 20, 210);
+            
+            // Footer
+            doc.setFillColor(20, 20, 30);
+            doc.rect(0, 270, 210, 30, 'F');
+            
+            doc.setTextColor(0, 255, 65);
+            doc.setFontSize(8);
+            doc.text('Vygenerováno: SHADOW AI Simulation // airisk.mit.edu // airc.nist.gov', 105, 280, { align: 'center' });
+            doc.text('Tento dokument je satirický a slouží pouze k edukativním účelům.', 105, 287, { align: 'center' });
+            
+            // Stamp
+            doc.setDrawColor(255, 0, 0);
+            doc.setLineWidth(2);
+            doc.circle(170, 240, 20);
+            doc.setTextColor(255, 0, 0);
+            doc.setFontSize(8);
+            doc.text(state.scores.compliance >= 60 ? 'SCHVÁLENO' : 'K PROŠETŘENÍ', 170, 238, { align: 'center' });
+            doc.text('AI Compliance', 170, 244, { align: 'center' });
+            
+            doc.save('interni-hodnoceni-ai.pdf');
+        }
+
+        function shareLinkedIn() {
+            playSound('teams');
+            const outcome = calculateOutcome();
+            const text = encodeURIComponent(`🎮 Dokončil/a jsem "SHADOW AI: Únik z Korporátu"!
+
+${outcome.icon} ${outcome.title}
+
+📊 Compliance: ${state.scores.compliance}% | Risk: ${state.scores.risk}% | Shadow AI: ${state.scores.shadow}%
+
+Interaktivní simulace o rizicích shadow AI. Doporučuji všem v IT/compliance!
+
+#ShadowAI #AIGovernance #Compliance #DORA`);
+            
+            window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`, '_blank');
+        }
+
+        function restartGame() {
+            playSound('click');
+            state.currentNode = 0;
+            state.scores = { compliance: 100, risk: 0, shadow: 0 };
+            state.character = null;
+            updateScores();
+            document.querySelectorAll('.character-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('startGameBtn').style.display = 'none';
+            showScreen('screenMenu');
+            buildPath();
+        }
+
+        // ============================================
+        // INIT
+        // ============================================
+        document.addEventListener('DOMContentLoaded', () => {
+            initMatrix();
+            buildPath();
+        });
+    </script>
+</body>
+</html>
